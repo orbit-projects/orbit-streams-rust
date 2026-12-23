@@ -2,10 +2,10 @@
 
 ## Process trust
 
-The Rust executable is a child process supervised by Core, but the gRPC stream is plaintext
-loopback for trusted same-user plugin code. Core's one-use authentication token binds the expected
-session; it is not a sandbox or protection from another process running as the same OS user. Do
-not execute mutually untrusted processors in this trust boundary. Use OS/container isolation,
+The Rust executable is a child process supervised by a compatible host, but the gRPC stream is
+plaintext loopback for trusted same-user plugin code. The host's one-use authentication token binds
+the expected session; it is not a sandbox or protection from another process running as the same OS
+user. Do not execute mutually untrusted processors in this trust boundary. Use OS/container isolation,
 resource limits, and restricted filesystem and network access where needed.
 
 The executable runs with its OS identity's privileges. Any credentials available to the process
@@ -26,9 +26,9 @@ authorization, or data-loss prevention.
 ## Protocol and supply chain
 
 Bootstrap is limited in size, rejects unknown JSON fields, and accepts a loopback IPv4 endpoint and
-bounded token shape. Treat the Core-hosted schema and generated code as supply-chain inputs; review
-changes to both the stream capability schema and Core lifecycle schema. Pin Cargo dependencies and
-build from the checked-in lockfile. A local build is not signed provenance.
+bounded token shape. Treat the Orbit process-protocol schema and generated code as supply-chain
+inputs; review changes to both the stream capability schema and lifecycle schema. Pin Cargo
+dependencies and build from the checked-in lockfile. A local build is not signed provenance.
 
 ## Vulnerability reporting
 

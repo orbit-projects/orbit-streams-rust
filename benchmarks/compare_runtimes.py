@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import importlib
 import json
 import statistics
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
+from typing import Protocol
 
-from orbit.plugins.metadata import PluginMetadata
-from orbit.plugins.process import ProcessPlugin
 from orbit_streams import (
     MAX_BATCH_BYTES,
     ProcessStreamProcessor,
@@ -20,6 +20,24 @@ from orbit_streams import (
     StreamPipeline,
     StreamRecord,
 )
+
+
+class ProcessHost(Protocol):
+    """Lifecycle and invocation methods required by this benchmark."""
+
+    async def activate(self) -> None:
+        """Start the configured processor process."""
+
+    async def invoke(
+        self, method: str, request: object, response: object, *, timeout: float | None = None
+    ) -> object:
+        """Implement the public orbit_streams.ProcessInvoker operation."""
+
+    async def deactivate(self) -> None:
+        """Stop the configured processor process."""
+
+
+HostFactory = Callable[[Path, bytes], ProcessHost]
 
 
 class PythonSuffix:
@@ -90,6 +108,11 @@ async def measure(
 async def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rust-plugin", type=Path, required=True)
+    parser.add_argument(
+        "--host-factory",
+        required=True,
+        help="Python import reference module:callable returning a compatible process host",
+    )
     parser.add_argument("--records", type=int, default=256)
     parser.add_argument("--payload-bytes", type=int, default=128)
     parser.add_argument("--iterations", type=int, default=500)
@@ -122,30 +145,31 @@ async def main() -> None:
     python_pipeline = StreamPipeline([PythonSuffix(b"-rust", args.operation, args.rounds)])
     python_result = await measure(python_pipeline, batch, args.iterations, args.concurrency)
 
-    plugin = ProcessPlugin(
-        PluginMetadata(
-            name="orbit-streams-rust",
-            version="0.1.0-alpha.1",
-            capabilities=frozenset({"orbit.streams"}),
-        ),
-        (str(args.rust_plugin),),
-        configuration_json=json.dumps(
+    module_name, separator, factory_name = args.host_factory.partition(":")
+    if not separator or not module_name or not factory_name:
+        parser.error("--host-factory must use the form module:callable")
+    try:
+        factory = getattr(importlib.import_module(module_name), factory_name)
+    except (ImportError, AttributeError) as error:
+        parser.error(f"cannot load --host-factory: {error}")
+    if not callable(factory):
+        parser.error("--host-factory must identify a callable")
+    host: ProcessHost = factory(
+        args.rust_plugin,
+        json.dumps(
             {"operation": args.operation, "suffix": "-rust", "rounds": args.rounds}
         ).encode(),
-        startup_timeout=10,
-        command_timeout=10,
-        shutdown_timeout=3,
     )
     startup_started = time.perf_counter()
-    await plugin.activate()
+    await host.activate()
     startup_ms = (time.perf_counter() - startup_started) * 1000
-    processor = ProcessStreamProcessor(plugin, request_timeout=10)
+    processor = ProcessStreamProcessor(host, request_timeout=10)
     try:
         rust_pipeline = StreamPipeline([processor])
         rust_result = await measure(rust_pipeline, batch, args.iterations, args.concurrency)
         assert await rust_pipeline.process(batch) == await python_pipeline.process(batch)
     finally:
-        await plugin.deactivate()
+        await host.deactivate()
 
     print(
         json.dumps(
@@ -160,7 +184,7 @@ async def main() -> None:
                 "python_in_process": {
                     key: round(value, 3) for key, value in python_result.items()
                 },
-                "rust_through_core_grpc": {
+                "rust_through_process_host": {
                     key: round(value, 3) for key, value in rust_result.items()
                 },
                 "rust_over_python_throughput_ratio": round(
