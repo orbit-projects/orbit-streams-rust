@@ -1,0 +1,7 @@
+# Changelog
+
+## Unreleased
+
+- Clarify that process supervision requires an independently supplied compatible host.
+- Remove the benchmark's dependency on the unavailable Core Python process-host API.
+- Document the host contract, lifecycle owner, and remaining interoperability evidence gap.

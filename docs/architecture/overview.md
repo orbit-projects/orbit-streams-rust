@@ -1,13 +1,14 @@
 # Architecture
 
 `orbit-streams-rust` is a Rust implementation of Orbit's bounded batch-processing capability. A
-Core-supervised process hosts the application's compiled synchronous `BatchProcessor`, validates
-Protobuf inputs and outputs, and bridges the processor to Python Core over a local gRPC stream.
-Python `orbit-streams` remains the direct in-process implementation; applications select one
-implementation explicitly.
+compatible process host launches the application's compiled synchronous `BatchProcessor`, validates
+Protobuf inputs and outputs, and connects to it over the Orbit process-plugin protocol. Python
+`orbit-streams` remains the direct in-process implementation; applications select one implementation
+explicitly. This package does not include a process host, and Core does not currently provide the
+Python host API previously referenced by this package's documentation.
 
 ```text
-Orbit Core process host (Python)
+Compatible process host (implementation supplied by the application)
   ├── launches the absolute executable path
   ├── sends one-use authentication and JSON configuration
   ├── owns lifecycle, health, deadlines, and shutdown
@@ -22,13 +23,13 @@ Rust plugin runtime
 
 The runtime uses bounded channel capacity and a semaphore for backpressure. Lifecycle commands
 drain active capability calls before changing processor activation state. The processor is called
-concurrently; implementations must be thread-safe and return promptly. The Core host owns the
+concurrently; implementations must be thread-safe and return promptly. The process host owns the
 authoritative process-call deadline.
 
 ## Data contract
 
 The shared `orbit.streams.v1` schema is owned by the Python `orbit-streams` capability package and
-mirrored here for code generation. Core's process-plugin lifecycle schema is also mirrored. Keep
+mirrored here for code generation. The Orbit process-plugin lifecycle schema is also mirrored. Keep
 generated bindings aligned with both checked-in source schemas.
 
 The Rust SDK re-exports generated `StreamBatch` and `StreamRecord`, provides `validate_batch`, and
@@ -47,6 +48,7 @@ delivery, or production contention.
 
 ## Trust boundary
 
-Core supervises the process, but the local stream is plaintext loopback for trusted same-user
-plugin code. The process boundary is not a sandbox. Processor code runs with the executable's OS
-permissions; isolate filesystem, network, credentials, and resource usage at deployment time.
+The compatible host supervises the process, but the local stream is plaintext loopback for trusted
+same-user plugin code. The process boundary is not a sandbox. Processor code runs with the
+executable's OS permissions; isolate filesystem, network, credentials, and resource usage at
+deployment time.

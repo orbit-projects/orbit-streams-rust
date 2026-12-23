@@ -1,4 +1,4 @@
-//! Core process-host connection and bounded stream capability dispatch.
+//! Orbit process-host connection and bounded stream capability dispatch.
 
 use crate::{BatchProcessor, PluginOptions, ProcessorFailure, StreamBatch, validate_batch};
 use prost::Message;
@@ -54,18 +54,18 @@ struct RuntimeState {
     active: bool,
 }
 
-/// Connect a Rust batch processor to a Core-supervised local gRPC plugin host.
+/// Connect a Rust batch processor to an Orbit process-protocol-compatible local gRPC host.
 ///
-/// Core owns child supervision, configuration delivery, authentication, health probes, and
+/// The host owns child supervision, configuration delivery, authentication, health probes, and
 /// shutdown. The process transport is trusted same-user loopback and is not a sandbox.
 pub async fn run<P: BatchProcessor>(processor: Arc<P>) -> Result<(), &'static str> {
     run_with_options(processor, PluginOptions::default()).await
 }
 
-/// Run a Core-supervised processor with an explicit bounded concurrency policy.
+/// Run a hosted processor with an explicit bounded concurrency policy.
 ///
 /// Lower the default of 16 when each batch retains substantial application state or the host
-/// process has a small memory/CPU budget. The setting only limits Rust-side concurrent work; Core
+/// process has a small memory/CPU budget. The setting only limits Rust-side concurrent work; the host
 /// may have a higher host limit, in which case the gRPC stream applies backpressure.
 pub async fn run_with_options<P: BatchProcessor>(
     processor: Arc<P>,
@@ -78,7 +78,7 @@ pub async fn run_with_options<P: BatchProcessor>(
     let channel = endpoint
         .connect()
         .await
-        .map_err(|_| "could not connect to Orbit Core")?;
+        .map_err(|_| "could not connect to Orbit process host")?;
     let max_in_flight_calls = options.max_in_flight_calls();
     let (sender, receiver) = mpsc::channel::<PluginFrame>(max_in_flight_calls + 2);
     let mut request = Request::new(ReceiverStream::new(receiver));
@@ -112,7 +112,7 @@ pub async fn run_with_options<P: BatchProcessor>(
     let mut response = client
         .connect(request)
         .await
-        .map_err(|_| "could not connect to Orbit Core")?
+        .map_err(|_| "could not connect to Orbit process host")?
         .into_inner();
 
     let state = Arc::new(RwLock::new(RuntimeState { active: false }));
@@ -122,7 +122,7 @@ pub async fn run_with_options<P: BatchProcessor>(
         while let Some(frame) = response
             .message()
             .await
-            .map_err(|_| "Orbit Core process connection ended")?
+            .map_err(|_| "Orbit process host connection ended")?
         {
             while calls.try_join_next().is_some() {}
             let Some(payload) = frame.payload else {
@@ -130,7 +130,7 @@ pub async fn run_with_options<P: BatchProcessor>(
             };
             match payload {
                 CorePayload::Command(command) => {
-                    // Keep lifecycle transitions ordered with capability work. The Core host
+                    // Keep lifecycle transitions ordered with capability work. The host
                     // waits for its active calls before deactivation; draining here also makes
                     // the child safe if another host sends commands concurrently.
                     while calls.join_next().await.is_some() {}
@@ -150,7 +150,7 @@ pub async fn run_with_options<P: BatchProcessor>(
                             })),
                         })
                         .await
-                        .map_err(|_| "could not reply to Orbit Core")?;
+                        .map_err(|_| "could not reply to process host")?;
                 }
                 CorePayload::HealthProbe(HealthProbe { request_id }) => {
                     let active = state.read().await.active;
@@ -167,7 +167,7 @@ pub async fn run_with_options<P: BatchProcessor>(
                             })),
                         })
                         .await
-                        .map_err(|_| "could not reply to Orbit Core")?;
+                        .map_err(|_| "could not reply to process host")?;
                 }
                 CorePayload::CapabilityCall(call) => {
                     let permit = slots

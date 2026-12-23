@@ -1,16 +1,17 @@
-//! Rust SDK for bounded Orbit stream batches and Core-supervised process plugins.
+//! Rust SDK for bounded Orbit stream batches and compatible process hosts.
 //!
 //! The crate validates the language-neutral `orbit.streams.v1` request and response bounds and
-//! can host a synchronous [`BatchProcessor`] behind Core's supervised local gRPC process
-//! protocol. It does not provide broker clients, queue semantics, durable delivery, or retries.
+//! can host a synchronous [`BatchProcessor`] behind a compatible local gRPC process host using the
+//! Orbit process-plugin protocol. It does not provide broker clients, queue semantics, durable
+//! delivery, or retries.
 //! Applications own processor policy and choose Python or Rust explicitly. The local process
 //! boundary is for trusted same-user code and does not sandbox processor implementations.
 
 pub mod plugin;
 
-/// Generated capability and Core process protocol messages.
+/// Generated capability and Orbit process protocol messages.
 pub mod proto {
-    /// Core's versioned plugin lifecycle transport.
+    /// Versioned Orbit process-plugin lifecycle transport.
     pub mod plugin_v1 {
         tonic::include_proto!("orbit.plugin.v1");
     }
@@ -174,10 +175,10 @@ fn validate_record(record: &StreamRecord) -> Result<(), StreamError> {
 ///
 /// `process` runs on a blocking worker thread and is called concurrently up to 16 times by the
 /// process runtime. Implementations must be thread-safe. Keep state synchronization bounded and
-/// do not block indefinitely; Core owns request deadlines and process shutdown. Returned batches
-/// are validated again before the runtime serializes them to Core.
+/// do not block indefinitely; the process host owns request deadlines and process shutdown.
+/// Returned batches are validated again before the runtime serializes them to the host.
 pub trait BatchProcessor: Send + Sync + 'static {
-    /// Called once after Core sends its validated JSON configuration.
+    /// Called once after the process host sends validated JSON configuration.
     fn activate(&self, _configuration_json: &[u8]) -> Result<(), ProcessorFailure> {
         Ok(())
     }
@@ -185,16 +186,16 @@ pub trait BatchProcessor: Send + Sync + 'static {
     /// Transform or filter one validated bounded batch. The caller owns delivery semantics.
     ///
     /// Preserve `max_records` and `max_bytes` from the input. Return a batch that passes
-    /// [`validate_batch`]; invalid output is reported to Core as a bounded capability error.
+    /// [`validate_batch`]; invalid output is reported as a bounded capability error.
     fn process(&self, batch: StreamBatch) -> Result<StreamBatch, ProcessorFailure>;
 
-    /// Called before Core's process host shuts down.
+    /// Called before the process host shuts down.
     fn deactivate(&self) -> Result<(), ProcessorFailure> {
         Ok(())
     }
 }
 
-/// Sanitized processor failure; arbitrary provider details are not sent to Core.
+/// Sanitized processor failure; arbitrary provider details are not sent to the host.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ProcessorFailure;
 

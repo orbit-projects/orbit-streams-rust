@@ -4,7 +4,7 @@ version = "0.1.0-alpha.1"
 edition = "2024"
 rust-version = "1.85"
 license = "Apache-2.0"
-description = "Rust implementation of Orbit's stream-processing capability for Core process plugins"
+description = "Rust implementation of Orbit's stream-processing capability for compatible process hosts"
 readme = "README.md"
 include = ["src/**", "proto/**", "build.rs", "Cargo.toml", "README.md", "LICENSE"]
 
