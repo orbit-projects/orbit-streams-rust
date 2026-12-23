@@ -73,10 +73,9 @@ privileges.
 
 The capability schema is mirrored from `orbit-streams/proto/orbit/streams/v1/stream_processing.proto`;
 the lifecycle schema is mirrored from Orbit's `process_plugin.proto` contract. Generated code is
-built from the checked-in schemas. This is a **v0.1.0-alpha review candidate**. Protocol
-compatibility, concrete-host interoperability, hosted release evidence, supply-chain provenance,
-and representative performance characterization remain open release gates. The alpha status is not
-a production certification.
+built from the checked-in schemas. This is a **v0.1.0-alpha review candidate** and requires Rust
+1.85 or later. Protocol compatibility, concrete-host interoperability, hosted release evidence,+supply-chain provenance, and representative performance characterization remain open release gates.
+The alpha status is not a production certification.
 
 Licensed under Apache-2.0.
 
