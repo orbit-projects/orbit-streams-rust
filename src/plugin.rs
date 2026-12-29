@@ -135,7 +135,7 @@ pub async fn run_with_options<P: BatchProcessor>(
                     // the child safe if another host sends commands concurrently.
                     while calls.join_next().await.is_some() {}
                     let request_id = command.request_id;
-                    let result = handle_command(&*processor, &state, command).await;
+                    let result = handle_command(Arc::clone(&processor), &state, command).await;
                     sender
                         .send(PluginFrame {
                             payload: Some(PluginPayload::CommandResult(CommandResult {
@@ -189,6 +189,9 @@ pub async fn run_with_options<P: BatchProcessor>(
     }
     .await;
     while calls.join_next().await.is_some() {}
+    if state.read().await.active {
+        let _ = deactivate_processor(Arc::clone(&processor), &state).await;
+    }
     result
 }
 
@@ -252,7 +255,7 @@ fn validate_bootstrap(bootstrap: &Bootstrap) -> Result<(), &'static str> {
 }
 
 async fn handle_command<P: BatchProcessor>(
-    processor: &P,
+    processor: Arc<P>,
     state: &RwLock<RuntimeState>,
     command: PluginCommand,
 ) -> bool {
@@ -261,20 +264,111 @@ async fn handle_command<P: BatchProcessor>(
     }
     match CommandKind::try_from(command.kind) {
         Ok(CommandKind::Activate) => {
-            if processor.activate(&command.configuration_json).is_err() {
+            if state.read().await.active {
+                return false;
+            }
+            let activated = tokio::task::spawn_blocking(move || {
+                processor.activate(&command.configuration_json)
+            })
+            .await;
+            if !matches!(activated, Ok(Ok(()))) {
                 return false;
             }
             state.write().await.active = true;
             true
         }
-        Ok(CommandKind::Deactivate) => {
-            if processor.deactivate().is_err() {
-                return false;
-            }
-            state.write().await.active = false;
-            true
-        }
+        Ok(CommandKind::Deactivate) => deactivate_processor(processor, state).await,
         _ => false,
+    }
+}
+
+async fn deactivate_processor<P: BatchProcessor>(
+    processor: Arc<P>,
+    state: &RwLock<RuntimeState>,
+) -> bool {
+    if !state.read().await.active {
+        return true;
+    }
+    let deactivated = tokio::task::spawn_blocking(move || processor.deactivate()).await;
+    if !matches!(deactivated, Ok(Ok(()))) {
+        return false;
+    }
+    state.write().await.active = false;
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ProcessorFailure;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct LifecycleProbe {
+        activations: AtomicUsize,
+        deactivations: AtomicUsize,
+    }
+
+    impl BatchProcessor for LifecycleProbe {
+        fn activate(&self, _: &[u8]) -> Result<(), ProcessorFailure> {
+            self.activations.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+
+        fn process(&self, batch: StreamBatch) -> Result<StreamBatch, ProcessorFailure> {
+            Ok(batch)
+        }
+
+        fn deactivate(&self) -> Result<(), ProcessorFailure> {
+            self.deactivations.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    fn command(kind: CommandKind) -> PluginCommand {
+        PluginCommand {
+            request_id: 1,
+            kind: kind as i32,
+            configuration_json: Vec::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn lifecycle_commands_reject_duplicate_activation_and_deactivate_once() {
+        let processor = Arc::new(LifecycleProbe {
+            activations: AtomicUsize::new(0),
+            deactivations: AtomicUsize::new(0),
+        });
+        let state = RwLock::new(RuntimeState { active: false });
+
+        assert!(
+            handle_command(
+                Arc::clone(&processor),
+                &state,
+                command(CommandKind::Activate),
+            )
+            .await
+        );
+        assert!(
+            !handle_command(
+                Arc::clone(&processor),
+                &state,
+                command(CommandKind::Activate),
+            )
+            .await
+        );
+        assert!(
+            handle_command(
+                Arc::clone(&processor),
+                &state,
+                command(CommandKind::Deactivate),
+            )
+            .await
+        );
+        assert!(handle_command(processor.clone(), &state, command(CommandKind::Deactivate)).await);
+
+        assert_eq!(processor.activations.load(Ordering::SeqCst), 1);
+        assert_eq!(processor.deactivations.load(Ordering::SeqCst), 1);
+        assert!(!state.read().await.active);
     }
 }
 

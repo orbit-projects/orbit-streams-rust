@@ -25,8 +25,8 @@ Build an executable with a fixed absolute path. Configure a compatible host with
 `orbit.streams` capability, and JSON configuration. The host sends configuration after the
 authenticated process handshake rather than through command-line arguments. The plugin reads one
 bounded bootstrap record from stdin and connects only to the supplied loopback endpoint. The host
-owns process startup, configuration, health, deadlines, and shutdown. `orbit-core` does not currently
-provide this Python host API.
+owns process startup, configuration, health, deadlines, and shutdown; applications supply a host
+that implements the process protocol.
 
 The README's `append_plugin` example accepts a `suffix` JSON setting. Its benchmark compares
 Python in-process calls against Rust through the process boundary. Repeat runs on a quiet machine

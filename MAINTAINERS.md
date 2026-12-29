@@ -6,4 +6,4 @@ The interim Orbit maintainers are responsible for the `orbit-streams-rust` publi
 | --- | --- | --- |
 | Orbit Maintainers (interim) | `@orbit-projects/maintainers` | Orbit Project |
 
-This team identity follows the current Core repository convention; individual maintainer names and affiliations should be added as continuing maintainers are confirmed. This document does not grant GitHub permissions.
+Individual maintainer names and affiliations should be added as continuing maintainers are confirmed. This document does not grant GitHub permissions.
