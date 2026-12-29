@@ -18,6 +18,6 @@ Optional SDKs and live-service tests are described by the package README. Do not
 
 Add focused regression coverage for behavior changes. Update the README and relevant guide when a contract, configuration option, security property, lifecycle rule, or operational assumption changes. Report the exact versions and services exercised; local checks do not imply hosted CI or release validation.
 
-On 2026-10-10, formatting, all **4 tests**, Clippy with warnings denied, and the locked release
-plugin build passed on Rust 1.85.0 and Rust 1.99.0. Python/Core cross-language conformance, hosted CI,
-provenance, and representative performance characterization remain release gates.
+Use hosted workflow results for CI status. Rust tests and builds do not establish Python/Core
+cross-language conformance, provenance, or representative performance; those remain separate
+release checks.
