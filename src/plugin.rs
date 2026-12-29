@@ -297,6 +297,46 @@ async fn deactivate_processor<P: BatchProcessor>(
     true
 }
 
+async fn dispatch_batch<P: BatchProcessor>(
+    processor: Arc<P>,
+    state: Arc<RwLock<RuntimeState>>,
+    call: proto::plugin_v1::CapabilityCall,
+) -> Result<Any, String> {
+    if call.request_id == 0 || call.method != "/orbit.streams.v1.BatchProcessor/Process" {
+        return Err("unsupported-method".into());
+    }
+    if !state.read().await.active {
+        return Err("inactive".into());
+    }
+    let any = call.request.ok_or_else(|| "invalid-request".to_owned())?;
+    if any.type_url != "type.googleapis.com/orbit.streams.v1.StreamBatch"
+        || any.value.len() > MAX_MESSAGE_BYTES
+    {
+        return Err("invalid-request".into());
+    }
+    let batch =
+        StreamBatch::decode(any.value.as_slice()).map_err(|_| "invalid-request".to_owned())?;
+    validate_batch(&batch).map_err(|_| "invalid-request".to_owned())?;
+    let max_records = batch.max_records;
+    let max_bytes = batch.max_bytes;
+    let output = tokio::task::spawn_blocking(move || processor.process(batch))
+        .await
+        .map_err(|_| "processor-failed".to_owned())?
+        .map_err(|ProcessorFailure| "processor-failed".to_owned())?;
+    if output.max_records != max_records || output.max_bytes != max_bytes {
+        return Err("invalid-response".into());
+    }
+    validate_batch(&output).map_err(|_| "invalid-response".to_owned())?;
+    let encoded = output.encode_to_vec();
+    if encoded.len() > MAX_CONFIG_BYTES {
+        return Err("invalid-response".into());
+    }
+    Ok(Any {
+        type_url: "type.googleapis.com/orbit.streams.v1.StreamBatch".into(),
+        value: encoded,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -370,44 +410,4 @@ mod tests {
         assert_eq!(processor.deactivations.load(Ordering::SeqCst), 1);
         assert!(!state.read().await.active);
     }
-}
-
-async fn dispatch_batch<P: BatchProcessor>(
-    processor: Arc<P>,
-    state: Arc<RwLock<RuntimeState>>,
-    call: proto::plugin_v1::CapabilityCall,
-) -> Result<Any, String> {
-    if call.request_id == 0 || call.method != "/orbit.streams.v1.BatchProcessor/Process" {
-        return Err("unsupported-method".into());
-    }
-    if !state.read().await.active {
-        return Err("inactive".into());
-    }
-    let any = call.request.ok_or_else(|| "invalid-request".to_owned())?;
-    if any.type_url != "type.googleapis.com/orbit.streams.v1.StreamBatch"
-        || any.value.len() > MAX_MESSAGE_BYTES
-    {
-        return Err("invalid-request".into());
-    }
-    let batch =
-        StreamBatch::decode(any.value.as_slice()).map_err(|_| "invalid-request".to_owned())?;
-    validate_batch(&batch).map_err(|_| "invalid-request".to_owned())?;
-    let max_records = batch.max_records;
-    let max_bytes = batch.max_bytes;
-    let output = tokio::task::spawn_blocking(move || processor.process(batch))
-        .await
-        .map_err(|_| "processor-failed".to_owned())?
-        .map_err(|ProcessorFailure| "processor-failed".to_owned())?;
-    if output.max_records != max_records || output.max_bytes != max_bytes {
-        return Err("invalid-response".into());
-    }
-    validate_batch(&output).map_err(|_| "invalid-response".to_owned())?;
-    let encoded = output.encode_to_vec();
-    if encoded.len() > MAX_CONFIG_BYTES {
-        return Err("invalid-response".into());
-    }
-    Ok(Any {
-        type_url: "type.googleapis.com/orbit.streams.v1.StreamBatch".into(),
-        value: encoded,
-    })
 }
