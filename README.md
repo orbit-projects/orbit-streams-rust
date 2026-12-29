@@ -48,12 +48,11 @@ provide a concrete host. The benchmark also accepts `--operation checksum --roun
 deterministic CPU-bound 32-bit rolling checksum in both languages. `suffix` measures a cheap
 transform where process and serialization costs are expected to matter more.
 
-The selected host supplies its own lifecycle, authentication, and transport behavior. To install the
-Python bridge and build the example from a workspace with `orbit-streams` and this repository as
-siblings:
+The selected host supplies its own lifecycle, authentication, and transport behavior. Install the
+`process` extra for `orbit-streams` from the package sources configured for your environment, then
+build the example:
 
 ```sh
-python -m pip install -e "../orbit-streams[process,dev]"
 cargo build --release --locked --example append_plugin
 ```
 

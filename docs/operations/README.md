@@ -48,8 +48,8 @@ no durable state or flush guarantee.
 ## Release validation
 
 Run `cargo test --locked`, Clippy with warnings denied, and the release build. Cross-language
-conformance requires a separately supplied compatible host; no concrete Python host is currently
-supported by this workspace. Test such a host with representative processors for
+conformance requires a separately supplied compatible host; this package does not provide a Python
+host. Test such a host with representative processors for
 cancellation, overload/backpressure, malformed messages, process restart, shutdown during work,
 and error sanitization. Hosted CI, provenance, live deployment, and representative production
 performance remain external release gates.
