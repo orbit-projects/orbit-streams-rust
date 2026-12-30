@@ -4,8 +4,7 @@
 compatible process host launches the application's compiled synchronous `BatchProcessor`, validates
 Protobuf inputs and outputs, and connects to it over the Orbit process-plugin protocol. Python
 `orbit-streams` remains the direct in-process implementation; applications select one implementation
-explicitly. This package does not include a process host, and Core does not currently provide the
-Python host API previously referenced by this package's documentation.
+explicitly. This package does not include a process host; applications provide a compatible host.
 
 ```text
 Compatible process host (implementation supplied by the application)
